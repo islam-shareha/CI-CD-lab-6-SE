@@ -1,0 +1,67 @@
+name: Lab 6 CI and deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: Build variant to test and deploy
+        required: true
+        default: healthy
+        type: choice
+        options:
+          - healthy
+          - broken
+
+jobs:
+  ci-and-staging:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --build-arg APP_VARIANT=${{ inputs.variant }} \
+            --build-arg APP_BUILD=${{ github.sha }} \
+            -t lab6-demo:${{ github.run_id }} .
+          docker images --no-trunc --format '{{.ID}}' lab6-demo:${{ github.run_id }} | head -n 1 > image-id.txt
+          cat image-id.txt
+
+      - name: Run automated tests
+        run: |
+          set -o pipefail
+          docker run --rm lab6-demo:${{ github.run_id }} node test.js | tee test-report.txt
+
+      - name: Temporary staging deployment and smoke check
+        if: success()
+        run: |
+          docker run -d --name staging-demo -p 18080:8080 lab6-demo:${{ github.run_id }}
+          sleep 2
+          docker inspect --format='{{.Image}}' staging-demo > deployed-image-id.txt
+          cat deployed-image-id.txt
+          {
+            echo "=== Health check ==="
+            curl -sf http://localhost:18080/health
+            echo ""
+            echo "=== Cancel smoke check ==="
+            curl -sf -X POST http://localhost:18080/api/cancel
+            echo ""
+          } | tee smoke-report.txt
+
+      - name: Cleanup temporary staging container
+        if: always()
+        run: |
+          docker rm -f staging-demo || true
+
+      - name: Upload lab6-evidence artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab6-evidence
+          path: |
+            image-id.txt
+            deployed-image-id.txt
+            test-report.txt
+            smoke-report.txt
+          if-no-files-found: ignore
