@@ -1,0 +1,14 @@
+FROM node:20-alpine
+
+ARG APP_VARIANT=healthy
+ARG APP_BUILD=local
+
+ENV APP_VARIANT=$APP_VARIANT
+ENV APP_BUILD=$APP_BUILD
+ENV PORT=8080
+
+WORKDIR /app
+COPY app/ .
+
+EXPOSE 8080
+CMD ["node", "server.js"]

@@ -1,0 +1,9 @@
+services:
+  demo:
+    build:
+      context: .
+      args:
+        APP_VARIANT: healthy
+        APP_BUILD: local-compose
+    ports:
+      - "8080:8080"
